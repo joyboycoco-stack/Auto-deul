@@ -1,0 +1,262 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local TweenService = game:GetService("TweenService")
+local StatsService = game:GetService("Stats")
+
+local LP = Players.LocalPlayer
+local GOLD = Color3.fromRGB(255, 215, 0)
+
+-- WHITELIST
+local whitelist = {"Zxyplo213","poulet123445","Mongralcba321","RANE1167840","Alessandro_The8svc","soul_reaper0746","naimplays2016","jdp_jan6"}
+local function isWL(n) for _,v in ipairs(whitelist) do if v:lower()==n:lower() then return true end end end
+if not isWL(LP.Name) then LP:Kick("Not Whitelisted") return end
+if _G.VuthyLoaded then return end _G.VuthyLoaded = true
+
+-- SETTINGS
+local S = {
+    Speed = 32, Jump = 60,
+    AutoGrab = true,
+    XRay = true,
+    ESP = true,
+    AntiRagdoll = true,
+}
+
+-- ================================
+-- ANTI-RAGDOLL + SPEED
+-- ================================
+local blocked = {
+    [Enum.HumanoidStateType.Ragdoll] = true,
+    [Enum.HumanoidStateType.FallingDown] = true,
+    [Enum.HumanoidStateType.Physics] = true,
+    [Enum.HumanoidStateType.Dead] = true,
+}
+
+local function initChar(char)
+    local hum = char:WaitForChild("Humanoid", 10)
+    local hrp = char:WaitForChild("HumanoidRootPart", 10)
+    if not hum or not hrp then return end
+
+    hum.WalkSpeed = S.Speed
+    hum.JumpPower = S.Jump
+
+    for state in pairs(blocked) do
+        hum:SetStateEnabled(state, false)
+    end
+
+    RunService.Stepped:Connect(function()
+        hum.Health = hum.MaxHealth
+        hum.WalkSpeed = S.Speed
+        hum.JumpPower = S.Jump
+        if S.AntiRagdoll and blocked[hum:GetState()] then
+            hum:ChangeState(Enum.HumanoidStateType.Running)
+            for _, v in ipairs(char:GetDescendants()) do
+                if v:IsA("Motor6D") then v.Enabled = true end
+            end
+        end
+    end)
+end
+
+LP.CharacterAdded:Connect(function(c) task.wait(0.4) initChar(c) end)
+if LP.Character then initChar(LP.Character) end
+
+-- ================================
+-- AUTO-GRAB
+-- ================================
+local function grabAll()
+    local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("ProximityPrompt") then
+            local n = (obj.Name .. obj.ActionText):lower()
+            if n:find("steal") then
+                local p = obj.Parent
+                if p and p:IsA("BasePart") and (hrp.Position - p.Position).Magnitude <= (obj.MaxActivationDistance or 20) + 5 then
+                    pcall(function()
+                        obj.HoldDuration = 0
+                        fireproximityprompt(obj)
+                    end)
+                end
+            end
+        end
+    end
+end
+
+ProximityPromptService.PromptShown:Connect(function(p)
+    if not S.AutoGrab then return end
+    if (p.Name .. p.ActionText):lower():find("steal") then
+        task.spawn(function()
+            task.wait(0.05)
+            pcall(function()
+                p.HoldDuration = 0
+                fireproximityprompt(p)
+            end)
+        end)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.05)
+        if S.AutoGrab then pcall(grabAll) end
+    end
+end)
+
+-- ================================
+-- X-RAY
+-- ================================
+RunService.Heartbeat:Connect(function()
+    if not S.XRay then return end
+    local plots = workspace:FindFirstChild("Plots")
+    if not plots then return end
+    for _, plot in ipairs(plots:GetChildren()) do
+        local deco = plot:FindFirstChild("Decorations")
+        if deco then
+            for _, p in ipairs(deco:GetDescendants()) do
+                if p:IsA("BasePart") then p.Transparency = 0.8 end
+            end
+        end
+    end
+end)
+
+-- ================================
+-- ESP
+-- ================================
+local espFolder = Instance.new("Folder", LP.PlayerGui)
+espFolder.Name = "VuthyESP"
+
+local function playerESP(player)
+    if player == LP then return end
+    local function setupESP(char)
+        task.wait(0.5)
+        local hl = Instance.new("Highlight", espFolder)
+        hl.FillColor = GOLD
+        hl.OutlineColor = Color3.new(1,1,1)
+        hl.FillTransparency = 0.6
+        hl.Adornee = char
+        local hrp = char:WaitForChild("HumanoidRootPart", 5)
+        if not hrp then return end
+        local bb = Instance.new("BillboardGui", espFolder)
+        bb.Adornee = hrp
+        bb.AlwaysOnTop = true
+        bb.Size = UDim2.new(0, 200, 0, 40)
+        bb.StudsOffset = Vector3.new(0, 3, 0)
+        local lbl = Instance.new("TextLabel", bb)
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = player.DisplayName
+        lbl.TextColor3 = GOLD
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextScaled = true
+    end
+    if player.Character then setupESP(player.Character) end
+    player.CharacterAdded:Connect(setupESP)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do playerESP(p) end
+Players.PlayerAdded:Connect(playerESP)
+
+-- ================================
+-- MAIN GUI
+-- ================================
+local gui = Instance.new("ScreenGui", LP.PlayerGui)
+gui.Name = "VuthyGui"
+gui.ResetOnSpawn = false
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.fromOffset(240, 230)
+frame.Position = UDim2.fromScale(0.5, 0.5)
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.BackgroundColor3 = Color3.fromRGB(20, 15, 5)
+frame.Active = true
+frame.Draggable = true
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+Instance.new("UIStroke", frame).Color = GOLD
+
+local function makeLabel(parent, text, pos, size, color, fontSize)
+    local l = Instance.new("TextLabel", parent)
+    l.Text, l.Position, l.Size = text, pos, size
+    l.BackgroundTransparency = 1
+    l.TextColor3 = color or GOLD
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = fontSize or 15
+    return l
+end
+
+local function makeBtn(parent, text, pos)
+    local b = Instance.new("TextButton", parent)
+    b.Size = UDim2.new(1, -24, 0, 36)
+    b.Position = pos
+    b.BackgroundColor3 = GOLD
+    b.Text = text
+    b.TextColor3 = Color3.fromRGB(30, 20, 0)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 15
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    return b
+end
+
+makeLabel(frame, "VUTHYISTHEGOAT", UDim2.fromOffset(5,6), UDim2.new(1,-10,0,28), GOLD, 17)
+local status = makeLabel(frame, "Status: Ready", UDim2.fromOffset(5,36), UDim2.new(1,-10,0,20), Color3.fromRGB(218,165,32), 13)
+
+local grabBtn = makeBtn(frame, "AUTO GRAB: ON", UDim2.fromOffset(12, 62))
+local speedBtn = makeBtn(frame, "SPEED: "..S.Speed, UDim2.fromOffset(12, 106))
+local xrayBtn = makeBtn(frame, "X-RAY: ON", UDim2.fromOffset(12, 150))
+
+makeLabel(frame, "discord.gg/9ENmbaey", UDim2.fromOffset(5,196), UDim2.new(1,-10,0,20), GOLD, 12)
+
+-- Minimize
+local minBtn = Instance.new("TextButton", frame)
+minBtn.Size = UDim2.fromOffset(14, 14)
+minBtn.Position = UDim2.new(1, -22, 0, 8)
+minBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+minBtn.Text = ""
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(1, 0)
+
+local minimized = false
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    TweenService:Create(frame, TweenInfo.new(0.3), {
+        Size = minimized and UDim2.fromOffset(240, 38) or UDim2.fromOffset(240, 230)
+    }):Play()
+end)
+
+grabBtn.MouseButton1Click:Connect(function()
+    S.AutoGrab = not S.AutoGrab
+    grabBtn.Text = S.AutoGrab and "AUTO GRAB: ON" or "AUTO GRAB: OFF"
+    status.Text = "AutoGrab: "..(S.AutoGrab and "ON" or "OFF")
+end)
+
+speedBtn.MouseButton1Click:Connect(function()
+    S.Speed = S.Speed == 32 and 50 or S.Speed == 50 and 16 or 32
+    speedBtn.Text = "SPEED: "..S.Speed
+    status.Text = "Speed: "..S.Speed
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed = S.Speed end
+end)
+
+xrayBtn.MouseButton1Click:Connect(function()
+    S.XRay = not S.XRay
+    xrayBtn.Text = S.XRay and "X-RAY: ON" or "X-RAY: OFF"
+    status.Text = "X-Ray: "..(S.XRay and "ON" or "OFF")
+end)
+
+-- FPS/Ping
+local statsLbl = Instance.new("TextLabel", gui)
+statsLbl.Size = UDim2.new(0, 200, 0, 30)
+statsLbl.Position = UDim2.new(0.5, -100, 0, 5)
+statsLbl.BackgroundTransparency = 1
+statsLbl.TextColor3 = GOLD
+statsLbl.Font = Enum.Font.FredokaOne
+statsLbl.TextSize = 22
+statsLbl.TextStrokeTransparency = 0
+
+RunService.Heartbeat:Connect(function()
+    local ok, ping = pcall(function()
+        return math.floor(StatsService.Network.ServerStatsItem["Data Ping"]:GetValue())
+    end)
+    local fps = math.floor(1 / RunService.RenderStepped:Wait())
+    statsLbl.Text = (ok and ping or "?").."ms | "..fps.."fps"
+end)
+
+status.Text = "Status: Loaded ✓"
